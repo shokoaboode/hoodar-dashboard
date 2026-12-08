@@ -35,3 +35,31 @@ out='<div class="cards">'+metrics.map(([l,v])=>'<article>'+l+'<strong>'+v+'</str
 }else if(tab===1){out=box('تفاصيل أداء الإعلانات',campaigns.length?table(['الإعلان','المنصة','الصرف','الطلبات','المبيعات','تكلفة الطلب','العائد لكل ريال','الإجراء المقترح'],campaigns.map(g=>[g.name,g.platform,data.ads?money(g.spend):dash,data.orders?fmt(g.orders):dash,data.orders?money(g.sales):dash,data.ads&&g.orders?money(g.spend/g.orders):dash,data.orders&&g.spend?fmt(g.sales/g.spend):dash,insight(g)])):'لا توجد إعلانات ضمن الاختيار.');}else{let clients=new Map();orders.forEach(r=>{let c=clients.get(r.customer)||{count:0,total:0,last:''};c.count++;c.total+=r.net;if(r.date>c.last)c.last=r.date;clients.set(r.customer,c)});out=box('سجل العملاء خلال الفترة',clients.size?table(['معرف العميل','عدد الطلبات','صافي المشتريات','آخر طلب خلال الفترة'],[...clients.entries()].sort((a,b)=>b[1].total-a[1].total).map(([id,c])=>[id,fmt(c.count),money(c.total),c.last])):'لا توجد طلبات ضمن الاختيار.')}
 $('view').innerHTML=out;}
 ['mode','period','channel'].forEach(id=>$(id).onchange=render);render();
+
+const reportButton=document.createElement('button');
+reportButton.textContent='تقرير اليوم الأول';
+const dailyPanel=document.createElement('section');
+dailyPanel.id='campaignSnapshot';
+document.querySelector('main').insertBefore(reportButton,$('nav'));
+reportButton.after(dailyPanel);
+const reportKey='hoodar_first_day_v1';
+let reports={};
+try{reports=JSON.parse(localStorage.getItem(reportKey)||'{}')}catch{}
+const names={meta:'ميتا',tiktok:'تيك توك'};
+const reportMetrics=[
+ ['spend','الإنفاق بالريال'],['reach','الوصول'],['impressions','مرات الظهور'],['clicks','نقرات الرابط'],['rate','نسبة النقر (%)'],['clickCost','تكلفة النقرة بالريال'],['views','مشاهدات صفحة الوصول'],['purchases','عمليات الشراء المنسوبة'],['conversions','عمليات التحويل'],['cost','تكلفة النتيجة بالريال'],['return','العائد لكل ريال إعلاني']
+];
+function showSnapshot(){
+ const active=Object.keys(names).filter(id=>reports[id]);
+ dailyPanel.innerHTML='<h2>نتائج اليوم الأول للحملة</h2><p>مصدر الأرقام تقارير منصات الإعلان. طلبات سلة المدفوعة وعدد المشترين والإضافات للسلة بانتظار تقرير المتجر.</p>'+
+ (active.length?table(['المؤشر',...active.map(id=>names[id])],reportMetrics.map(([key,label])=>[label,...active.map(id=>reports[id][key]==null?'—':fmt(reports[id][key]))])):'<p>أضف أرقام الحملة لعرض المقارنة.</p>')+
+ '<p><small>تكلفة ميتا معروضة بالتقريب. تحويلات تيك توك تحتاج تأكيد نوع الحدث. تُحفظ التقارير في هذا المتصفح.</small></p><details><summary>إدخال أرقام المنصات</summary><form id="snapshotForm"><label>المنصة <select name="platform"><option value="meta">ميتا</option><option value="tiktok">تيك توك</option></select></label><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0">'+reportMetrics.map(([k,l])=>'<label>'+l+'<input style="display:block;width:100%;padding:6px" type="number" min="0" step="any" name="'+k+'"></label>').join('')+'</div><button>حفظ التقرير</button></form></details>';
+ const form=$('snapshotForm');
+ function populate(){const row=reports[form.elements.platform.value]||{};reportMetrics.forEach(([k])=>form.elements[k].value=row[k]??'')}
+ form.elements.platform.onchange=populate;populate();
+ form.onsubmit=e=>{e.preventDefault();const id=form.elements.platform.value,row={};reportMetrics.forEach(([k])=>{const value=form.elements[k].value;if(value!=='')row[k]=Number(value)});if(!Object.keys(row).length)return;const next={...reports,[id]:row};try{localStorage.setItem(reportKey,JSON.stringify(next))}catch{alert('تعذّر حفظ التقرير في المتصفح');return}reports=next;showSnapshot()};
+}
+dailyPanel.hidden=!Object.keys(reports).length;
+reportButton.onclick=()=>{dailyPanel.hidden=!dailyPanel.hidden;if(!dailyPanel.hidden)dailyPanel.scrollIntoView({block:'start'})};
+document.querySelector('.brand')?.addEventListener('click',()=>dailyPanel.hidden=true);
+showSnapshot();
